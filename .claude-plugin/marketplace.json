@@ -1,6 +1,7 @@
 {
   "name": "autoresearch",
   "owner": { "name": "fpcMotif" },
+  "description": "pi-autoresearch v2 packaged for Claude Code and Antigravity.",
   "plugins": [
     {
       "name": "autoresearch",

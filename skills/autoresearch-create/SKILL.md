@@ -5,24 +5,28 @@ description: Set up and run an autonomous experiment loop for any optimization t
 
 # Autoresearch
 
-Pi-native autonomous experiment loop: try ideas, keep what improves your metric(s) (or advances the Pareto frontier), learn from what doesn't, never stop.
+Autonomous experiment loop: try ideas, keep what improves your metric(s) (or advances the Pareto frontier), learn from what doesn't, never stop.
 
 ## Tools
 
-- **`experiment_init`** — configure the session with a single metric (`name`, `metric_name`, `metric_unit`, `direction`) **or** 2+ co-equal Pareto `objectives` (`[{ name, unit?, direction, min_delta_percent? }]`). Persists config into Pi's session tree, auto-excludes `.auto/` via `.git/info/exclude`, and writes a gitignored `.auto/log.jsonl` mirror. Call again only if the optimization target changes.
-- **`experiment_run`** — runs `.auto/measure.sh` (default) + `.auto/checks.sh`, tees full output from byte 0 to an overwriting temp log, parses `METRIC`/`TIMING`, logs into Pi's session tree (+ gitignored `.auto/log.jsonl` mirror), auto-commits **clean code only** on `keep` (managing `autoresearch/frontier/run-<N>` branches in Pareto mode), and reverts to the last kept code on non-keep, saving the attempt (`git cherry-pick -n <sha>` from the result brings it back). Pass `description` + optional `hypothesis`, `prev_learning`, `keep_on_tie`, `revisits_run`, or `asi`. Fullscreen dashboard: `/autoresearch dashboard`.
+Every supported harness has the same tools under the same names. In pi they come from the extension. In Claude Code and Antigravity they come from the `autoresearch` MCP server, and the harness may add a prefix to the name. In any other harness with a shell, run `harness/bin/autoresearch init|run|status` with the same arguments as JSON.
 
-## Pi-Native Log & Session Files
+- **`experiment_init`** — configure the session with a single metric (`name`, `metric_name`, `metric_unit`, `direction`) **or** 2+ co-equal Pareto `objectives` (`[{ name, unit?, direction, min_delta_percent? }]`). Writes the config line to `.auto/log.jsonl`, auto-excludes `.auto/` via `.git/info/exclude`, and turns the loop on. Call again only if the optimization target changes.
+- **`experiment_run`** — runs `.auto/measure.sh` (default) + `.auto/checks.sh`, tees full output from byte 0 to an overwriting temp log, parses `METRIC`/`TIMING`, appends the run to `.auto/log.jsonl`, auto-commits **clean code only** on `keep` (managing `autoresearch/frontier/run-<N>` branches in Pareto mode), and reverts to the last kept code on non-keep, saving the attempt (`git cherry-pick -n <sha>` from the result brings it back). Pass `description` + optional `hypothesis`, `prev_learning`, `keep_on_tie`, `revisits_run`, or `asi`.
+- **`autoresearch_loop`** (MCP and CLI only) — `status` returns the loop mode and a session summary built from `.auto/`. `pause`, `resume` and `off` set the loop mode, and `dashboard` opens the live browser dashboard. In pi, use the `/autoresearch` subcommands instead.
 
-The **Pi session tree** (`autoresearch-config` / `autoresearch-run` custom entries) is the primary source of truth. Forking or rewinding in Pi (`/tree`, `/fork`) forks/rewinds your experiment history natively, and Pi compaction never deletes custom entries.
+## Log & Session Files
 
-Local helper scripts and mirrors live in `.auto/`, which is automatically added to `.git/info/exclude` so code branches stay 100% pure code commits and switching git branches never rewinds or conflicts with your experiment log:
+`.auto/log.jsonl` is the source of truth in every harness. In pi it also mirrors pi's session tree (`autoresearch-config` / `autoresearch-run` entries), so pi `/tree` and `/fork` rewind experiment history natively.
+
+Local helper scripts and logs live in `.auto/`, which is automatically added to `.git/info/exclude` so code branches stay 100% pure code commits and switching git branches never rewinds or conflicts with your experiment log:
 
 | File | Purpose |
 |------|---------|
 | `.auto/prompt.md` | Experiment prompt / playbook (heart of the session) |
 | `.auto/measure.sh` | Benchmark script — emits `METRIC name=value` lines |
-| `.auto/log.jsonl` | Gitignored read-only mirror of Pi's session log (for external tools / `finalize.sh`) |
+| `.auto/log.jsonl` | Append-only run log written by the tools (read by `finalize.sh` and the dashboard) |
+| `.auto/loop.json` | Loop mode (`on` / `paused` / `off`) that the Stop hook reads (Claude Code, Antigravity) |
 | `.auto/ideas.md` | Ideas backlog & dead-end notes (optional) |
 | `.auto/checks.sh` | Correctness checks (optional) |
 | `.auto/config.json` | Session config (optional) |
@@ -79,16 +83,16 @@ Bash script (`set -euo pipefail`) that pre-checks fast, runs the benchmark, and 
 When optimizing genuine multi-dimensional tradeoffs (e.g. single-stream TPS ↑ + concurrent TPS ↑ + TTFT ↓):
 - Pass `objectives: [{ name, unit, direction, min_delta_percent }, ...]` to `experiment_init`.
 - Every non-dominated `keep` creates/updates `autoresearch/frontier/run-<N>` at `HEAD`, and strictly dominated frontier branches are automatically pruned (`git branch --list 'autoresearch/frontier/*'` always equals the live frontier).
-- Because `.auto/` is git-excluded and history lives in Pi's session tree, you can safely switch to any specialist branch (`git checkout autoresearch/frontier/run-<N>`) to explore from it or run `git diff autoresearch/frontier/run-A..autoresearch/frontier/run-B` to synthesize a unified crossover commit that dominates both.
+- Because `.auto/` is git-excluded, the experiment log survives branch switches, so you can safely switch to any specialist branch (`git checkout autoresearch/frontier/run-<N>`) to explore from it or run `git diff autoresearch/frontier/run-A..autoresearch/frontier/run-B` to synthesize a unified crossover commit that dominates both.
 - Use `min_delta_percent` (ε-dominance) on noisy benchmarks so ±0.5% jitter doesn't spawn spurious frontier branches.
 
 ### `.auto/config.json` (optional)
 
-Supported fields (lives under `ctx.cwd/.auto/config.json`):
+Supported fields (lives in `.auto/config.json` under the session's working directory):
 - **`maxIterations`** (number) — maximum experiments before auto-stopping.
 - **`experimentTimeGoalSeconds`** (number) — target maximum wall time per experiment in seconds (default `300`). Exceeding this triggers a throttled coaching tip.
-- **`compactEvery`** (number) — periodic deterministic compaction cadence (every N runs).
-- **`compactAtPercent`** (number | `false`) — context-window % ceiling for compaction between experiments (default `70`; or `compactAtTokens`).
+- **`compactEvery`** (number, pi only) — periodic deterministic compaction cadence (every N runs).
+- **`compactAtPercent`** (number | `false`, pi only) — context-window % ceiling for compaction between experiments (default `70`; or `compactAtTokens`).
 - **`workingDir`** (string) — override working directory for session files, commands, and git.
 
 ### `.auto/checks.sh` (optional)
@@ -101,9 +105,9 @@ Runs automatically after every passing benchmark when present. Failures log as `
 
 - **Don't overfit to the benchmark.** Favor general, principled improvements that hold up on real workloads, not benchmark-specific shortcuts.
 - **Watch secondary tradeoffs.** On `keep`, the tip system flags any secondary metric that regressed `>= 5%` vs baseline — verify tradeoffs are acceptable (or use Pareto mode if they are co-equal).
-- **Annotate runs with `hypothesis` and `prev_learning` / `asi`.** Everything lives durably in Pi's session tree; capture *why* an experiment worked or failed.
+- **Annotate runs with `hypothesis` and `prev_learning` / `asi`.** They persist in `.auto/log.jsonl`. Capture *why* an experiment worked or failed.
 - **Every run starts clean.** Discards, crashes and failed checks revert to the last kept code. To fix an attempt instead of redoing it, run the `git cherry-pick -n <sha>` printed in its result, then call `experiment_run` again.
 - **Use `.auto/ideas.md`** to track deferred ideas and dead ends; prune tried items.
-- **Resume via Pi (`pi -c` / `/resume`)** to keep full Pi session-tree history; use Pi `/tree` to fork or rewind search branches cleanly.
+- **Resume from `.auto/`.** A fresh session rebuilds everything from `.auto/prompt.md` and `.auto/log.jsonl`. Call `autoresearch_loop` with `action: "status"` to get the summary. In pi, `pi -c` / `/resume` and `/tree` also keep and branch the session-tree history.
 
-**NEVER STOP unless interrupted or native recovery is exhausted.** Respect Esc/user abort: the extension persistently pauses and requires explicit `/autoresearch resume` or `/autoresearch <context>`.
+**NEVER STOP unless interrupted or native recovery is exhausted.** Respect a user abort. pi pauses on Esc. In Claude Code and Antigravity, cancelling a running `experiment_run` pauses the loop, and `/autoresearch pause` pauses it between runs. Resume only on an explicit `/autoresearch resume` or `/autoresearch <context>`.

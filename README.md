@@ -171,6 +171,35 @@ Then `/reload` in pi.
 
 </details>
 
+### Claude Code, Antigravity, and other harnesses
+
+The same loop runs outside pi through `harness/`. It is a thin layer over the extension's own modules, so the keep/discard rule, git handling, log format, tips and hooks match pi exactly. It needs [Bun](https://bun.sh) (or Node 22.18+ for the CLI).
+
+| Harness | Install | Loop driver |
+|---|---|---|
+| Claude Code | `/plugin marketplace add fpcMotif/pi-autoresearch`, then `/plugin install autoresearch@autoresearch` | MCP server + Stop and SessionStart hooks |
+| Antigravity (`agy`) | `git clone https://github.com/fpcMotif/pi-autoresearch`, then `agy plugin install ./pi-autoresearch` | MCP server + Stop and SessionStart hooks |
+| Any agent with a shell | Clone the repo and put `harness/bin/autoresearch` on `PATH` | CLI, with no automatic continuation |
+
+Claude Code gets the `/autoresearch` command, the three skills, and the `experiment_init`, `experiment_run` and `autoresearch_loop` tools. Antigravity gets the same skills and tools, and `agy plugin install` converts the command into an `autoresearch` skill. Claude Code namespaces plugin commands, so the full name is `/autoresearch:autoresearch`. Start a session with `/autoresearch:autoresearch <goal>` in Claude Code and `/autoresearch <goal>` in Antigravity. The subcommands match pi's: `status`, `pause`, `resume`, `off`, `finalize` and `dashboard`.
+
+The CLI takes the tool arguments as JSON:
+
+```bash
+autoresearch init '{"name":"faster tests","metric_name":"total_s","metric_unit":"s"}'
+autoresearch run '{"description":"use the forks pool","hypothesis":"less worker startup"}'
+autoresearch status
+```
+
+Differences from pi:
+
+- **State.** `.auto/log.jsonl` is the only run history. `.auto/loop.json` holds the loop mode (`on`, `paused` or `off`).
+- **Continuation.** A Stop hook keeps the agent iterating while the mode is `on` and at least one run is logged. It pauses the loop at `maxIterations`, after 20 runs in a row without a keep, or after three nudges with no new run.
+- **Pausing.** Cancelling a running `experiment_run` pauses the loop. Between runs, use `/autoresearch:autoresearch pause` (Claude Code), `/autoresearch pause` (Antigravity), or `autoresearch_loop` with `action: "pause"`. In Antigravity, cancelling the turn also pauses it.
+- **Compaction.** After a Claude Code compaction, the SessionStart hook injects the same summary that pi uses, built from `.auto/prompt.md`, `.auto/ideas.md` and the log tail. Antigravity gets a short reminder at session start.
+- **UI.** No terminal widget or fullscreen overlay. `autoresearch_loop` with `action: "dashboard"` opens the live browser dashboard.
+- **Not ported.** `compactEvery`, `compactAtPercent`, `compactAtTokens`, the `/autoresearch config` overlay, and keyboard shortcuts.
+
 ---
 
 ## Usage

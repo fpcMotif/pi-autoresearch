@@ -108,6 +108,7 @@ Runs automatically after every passing benchmark when present. Failures log as `
 - **Annotate runs with `hypothesis` and `prev_learning` / `asi`.** They persist in `.auto/log.jsonl`. Capture *why* an experiment worked or failed.
 - **Every run starts clean.** Discards, crashes and failed checks revert to the last kept code. To fix an attempt instead of redoing it, run the `git cherry-pick -n <sha>` printed in its result, then call `experiment_run` again.
 - **Use `.auto/ideas.md`** to track deferred ideas and dead ends; prune tried items.
+- **One experiment, one direct `experiment_run` call.** In a code-execution tool (Claude Code's Code Mode `REPL`, omp's eval), batch the reading: `.auto/log.jsonl`, diffs, profiles. Call `experiment_run` as its own top-level tool call. Awaited scripts stop at 10 minutes, and each verdict must land in context before you pick the next idea.
 - **Resume from `.auto/`.** A fresh session rebuilds everything from `.auto/prompt.md` and `.auto/log.jsonl`. Call `autoresearch_loop` with `action: "status"` to get the summary. In pi, `pi -c` / `/resume` and `/tree` also keep and branch the session-tree history.
 
 **NEVER STOP unless interrupted or native recovery is exhausted.** Respect a user abort. pi pauses on Esc. In Claude Code and Antigravity, cancelling a running `experiment_run` pauses the loop, and `/autoresearch pause` pauses it between runs. Resume only on an explicit `/autoresearch resume` or `/autoresearch <context>`.

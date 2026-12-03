@@ -1,0 +1,9 @@
+{
+  "name": "autoresearch",
+  "version": "2.2.0-harness.1",
+  "description": "Autonomous experiment loop: try an idea, measure it, keep what works, revert what doesn't, repeat. Port of pi-autoresearch v2.",
+  "repository": "https://github.com/fpcMotif/pi-autoresearch",
+  "license": "MIT",
+  "logo": "assets/logo.webp",
+  "skills": ["./skills/"]
+}

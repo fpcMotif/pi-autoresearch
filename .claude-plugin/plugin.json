@@ -1,0 +1,24 @@
+{
+  "name": "autoresearch",
+  "version": "2.2.0-harness.1",
+  "description": "Autonomous experiment loop: try an idea, measure it, keep what works, revert what doesn't, repeat. Port of pi-autoresearch v2.",
+  "author": { "name": "David Cortés, harness port by fpcMotif" },
+  "homepage": "https://github.com/fpcMotif/pi-autoresearch",
+  "repository": "https://github.com/fpcMotif/pi-autoresearch",
+  "license": "MIT",
+  "keywords": ["autoresearch", "experiment", "optimization", "benchmark"],
+  "mcpServers": {
+    "autoresearch": {
+      "command": "bun",
+      "args": ["${CLAUDE_PLUGIN_ROOT}/harness/mcp.ts"]
+    }
+  },
+  "hooks": {
+    "Stop": [
+      { "hooks": [{ "type": "command", "command": "bun \"${CLAUDE_PLUGIN_ROOT}/harness/hook.ts\" stop", "timeout": 15 }] }
+    ],
+    "SessionStart": [
+      { "hooks": [{ "type": "command", "command": "bun \"${CLAUDE_PLUGIN_ROOT}/harness/hook.ts\" session-start", "timeout": 15 }] }
+    ]
+  }
+}

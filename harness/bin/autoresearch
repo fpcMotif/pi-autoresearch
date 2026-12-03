@@ -1,0 +1,6 @@
+#!/bin/sh
+here=$(CDPATH= cd -- "$(dirname -- "$0")/.." >/dev/null && pwd)
+if command -v bun >/dev/null 2>&1; then
+  exec bun "$here/cli.ts" "$@"
+fi
+exec node --experimental-strip-types --no-warnings "$here/cli.ts" "$@"

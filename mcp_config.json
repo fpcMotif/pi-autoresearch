@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "autoresearch": {
+      "command": "bun",
+      "args": ["${PLUGIN_ROOT}/harness/mcp.ts"]
+    }
+  }
+}

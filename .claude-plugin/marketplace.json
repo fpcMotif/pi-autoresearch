@@ -1,0 +1,11 @@
+{
+  "name": "autoresearch",
+  "owner": { "name": "fpcMotif" },
+  "plugins": [
+    {
+      "name": "autoresearch",
+      "source": "./",
+      "description": "Autonomous experiment loop (pi-autoresearch v2) for Claude Code and Antigravity."
+    }
+  ]
+}

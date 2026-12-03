@@ -1,0 +1,10 @@
+{
+  "autoresearch": {
+    "SessionStart": [
+      { "type": "command", "command": "bun ./harness/hook.ts session-start", "timeout": 15 }
+    ],
+    "Stop": [
+      { "type": "command", "command": "bun ./harness/hook.ts stop", "timeout": 15 }
+    ]
+  }
+}

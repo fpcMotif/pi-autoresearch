@@ -77,6 +77,7 @@ export interface LoopState {
   blockedStops?: number;
   runsAtLastBlock?: number;
   reason?: string;
+  owner?: string;
 }
 
 interface AutoresearchConfig {

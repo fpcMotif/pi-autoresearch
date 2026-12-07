@@ -2,7 +2,7 @@ import * as fs from "node:fs";
 
 import { autoresearchSummaryPathsFor, buildAutoresearchCompactionSummary } from "../extensions/pi-autoresearch/compaction.ts";
 import { sessionFilePath } from "../extensions/pi-autoresearch/paths.ts";
-import { FAILURE_STREAK_LIMIT, failureStreak, loadSession, NO_PROGRESS_STOP_LIMIT, readLoop, writeLoop } from "./engine.ts";
+import { FAILURE_STREAK_LIMIT, failureStreak, loadSession, loopPath, NO_PROGRESS_STOP_LIMIT, readLoop, writeLoop } from "./engine.ts";
 
 type Input = Record<string, unknown>;
 
@@ -28,6 +28,16 @@ function cwdOf(input: Input): string {
   return process.env.CLAUDE_PROJECT_DIR || process.env.AUTORESEARCH_CWD || process.cwd();
 }
 
+function agentSessionOf(input: Input): string | undefined {
+  const id = input.session_id ?? input.conversationId;
+  return typeof id === "string" && id ? id : undefined;
+}
+
+function drivesLoop(input: Input, owner: string | undefined): boolean {
+  if (owner === undefined) return isAntigravity(input);
+  return owner === agentSessionOf(input);
+}
+
 function emit(value: unknown): void {
   process.stdout.write(JSON.stringify(value) + "\n");
 }
@@ -48,7 +58,7 @@ function stop(input: Input): void {
   const agy = isAntigravity(input);
   const cwd = cwdOf(input);
   const loop = readLoop(cwd);
-  if (loop.mode !== "on") return;
+  if (loop.mode !== "on" || !drivesLoop(input, loop.owner)) return;
   if (agy && AGY_STOP_PASSTHROUGH.has(String(input.terminationReason))) {
     if (input.terminationReason === "USER_CANCELED") writeLoop(cwd, { mode: "paused", reason: "cancelled by user" });
     return;
@@ -79,6 +89,7 @@ function sessionStart(input: Input): void {
   const loop = readLoop(cwd);
   const workDir = loadSession(cwd).workDir;
   if (loop.mode === "off" || !fs.existsSync(sessionFilePath(workDir, "log"))) return;
+  if (!drivesLoop(input, loop.owner)) return;
   const compacted = input.source === "compact";
   const context = loop.mode === "on" && compacted
     ? buildAutoresearchCompactionSummary(autoresearchSummaryPathsFor(workDir))
@@ -89,7 +100,23 @@ function sessionStart(input: Input): void {
   else emit({ hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: context } });
 }
 
+const LOOP_START_ACTIONS = new Set(["on", "resume"]);
+
+function claim(input: Input): void {
+  const agentSession = agentSessionOf(input);
+  if (!agentSession) return;
+  const tool = String(input.tool_name ?? "");
+  const action = (input.tool_input as { action?: unknown } | undefined)?.action;
+  const drives = tool.endsWith("__experiment_init") || tool.endsWith("__experiment_run")
+    || (tool.endsWith("__autoresearch_loop") && LOOP_START_ACTIONS.has(String(action)));
+  if (!drives) return;
+  const cwd = cwdOf(input);
+  if (!fs.existsSync(loopPath(cwd)) || readLoop(cwd).owner === agentSession) return;
+  writeLoop(cwd, { owner: agentSession });
+}
+
 const event = process.argv[2];
 const input = readInput();
 if (event === "stop") stop(input);
 else if (event === "session-start") sessionStart(input);
+else if (event === "claim") claim(input);
